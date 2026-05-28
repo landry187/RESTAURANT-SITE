@@ -160,7 +160,7 @@
     <span class="badge-notif" id="notif-badge" style="display:none;">
       <i class="fas fa-bell"></i> <span id="notif-count">0</span> nouveau(x)
     </span>
-    <a href="https://lacamerounaise.loca.lt" class="btn-site">
+    <a href="index.html" class="btn-site">
       <i class="fas fa-external-link-alt"></i> Voir le site
     </a>
     <button class="btn-site" onclick="chargerTout()" style="background:#1a1a1a;">
@@ -325,10 +325,9 @@
 </div>
 
 <script>
-const API = 'https://lacamerounaise.loca.lt/api';
+const API = 'http://localhost:3000';
 let donneesCache = { commandes:[], reservations:[], messages:[] };
 
-/* ── Navigation ── */
 function afficherPanel(nom) {
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -338,40 +337,47 @@ function afficherPanel(nom) {
   if (items[idx]) items[idx].classList.add('active');
 }
 
-/* ── Chargement ── */
+function formatDate(d) {
+  if (!d) return '—';
+  return new Date(d).toLocaleString('fr-FR', {
+    day:'2-digit', month:'2-digit', year:'numeric',
+    hour:'2-digit', minute:'2-digit'
+  });
+}
+
 async function chargerTout() {
   try {
-    const [stats, commandes, reservations, messages] = await Promise.all([
+    const [stats, cmdRes, resRes, msgRes] = await Promise.all([
       fetch(API+'/stats').then(r=>r.json()),
       fetch(API+'/commandes').then(r=>r.json()),
-      fetch(API+'/reservations').then(r=>r.json()),
+      fetch(API+'/reservation').then(r=>r.json()),
       fetch(API+'/messages').then(r=>r.json())
     ]);
 
+    const commandes    = cmdRes.data    || [];
+    const reservations = resRes.data    || [];
+    const messages     = msgRes.data    || [];
+
     donneesCache = { commandes, reservations, messages };
 
-    /* Stats */
-    document.getElementById('stat-cmd').textContent    = stats.commandes;
-    document.getElementById('stat-res').textContent    = stats.reservations;
-    document.getElementById('stat-msg').textContent    = stats.messages;
-    document.getElementById('stat-nonlu').textContent  = stats.messagesNonLus;
-    document.getElementById('ca-total').textContent    = stats.chiffreAffaires;
-    document.getElementById('nb-cmd').textContent      = stats.commandes;
-    document.getElementById('nb-res').textContent      = stats.reservations;
-    document.getElementById('nb-msg').textContent      = stats.messagesNonLus;
+    document.getElementById('stat-cmd').textContent   = stats.commandes;
+    document.getElementById('stat-res').textContent   = stats.reservations;
+    document.getElementById('stat-msg').textContent   = stats.messages;
+    document.getElementById('stat-nonlu').textContent = stats.messagesNonLus;
+    document.getElementById('ca-total').textContent   = stats.chiffreAffaires;
+    document.getElementById('nb-cmd').textContent     = stats.commandes;
+    document.getElementById('nb-res').textContent     = stats.reservations;
+    document.getElementById('nb-msg').textContent     = stats.messagesNonLus;
 
-    /* Badge notif */
     const badge = document.getElementById('notif-badge');
     if (stats.messagesNonLus > 0) {
       badge.style.display = 'inline';
       document.getElementById('notif-count').textContent = stats.messagesNonLus;
     } else { badge.style.display = 'none'; }
 
-    /* Heure */
     document.getElementById('last-update').textContent =
       new Date().toLocaleTimeString('fr-FR');
 
-    /* Remplir tableaux */
     remplirCommandes(commandes);
     remplirReservations(reservations);
     remplirMessages(messages);
@@ -383,7 +389,6 @@ async function chargerTout() {
   }
 }
 
-/* ── Commandes ── */
 function remplirCommandes(data) {
   const tbody = document.getElementById('tbody-commandes');
   if (!data.length) {
@@ -392,17 +397,16 @@ function remplirCommandes(data) {
   }
   tbody.innerHTML = data.map(c => `
     <tr>
-      <td><strong style="color:var(--pink);">${c.id}</strong></td>
-      <td>${c.date}</td>
-      <td>${(c.plats||[]).map(p=>`${p.name}×${p.qty}`).join(', ')}</td>
+      <td><strong style="color:var(--pink);">#${c.id}</strong></td>
+      <td>${formatDate(c.created_at)}</td>
+      <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${c.items||'—'}</td>
       <td>${c.mode}</td>
-      <td><strong>${c.total}</strong></td>
+      <td><strong>${Number(c.total).toLocaleString('fr-FR')} FCFA</strong></td>
       <td>${c.paiement||'—'}</td>
       <td><span class="badge badge-ok">${c.statut}</span></td>
     </tr>`).join('');
 }
 
-/* ── Réservations ── */
 function remplirReservations(data) {
   const tbody = document.getElementById('tbody-reservations');
   if (!data.length) {
@@ -411,17 +415,16 @@ function remplirReservations(data) {
   }
   tbody.innerHTML = data.map(r => `
     <tr>
-      <td><strong style="color:var(--pink);">${r.id}</strong></td>
+      <td><strong style="color:var(--pink);">#${r.id}</strong></td>
       <td>${r.nom}</td>
       <td>${r.telephone||'—'}</td>
-      <td>${r.date} ${r.heure}</td>
-      <td>${r.table}</td>
-      <td>${r.acompte}</td>
+      <td>${r.date_res||'—'} ${r.heure||''}</td>
+      <td>${r.table_name||'—'}</td>
+      <td><strong>${Number(r.acompte||0).toLocaleString('fr-FR')} FCFA</strong></td>
       <td><span class="badge badge-ok">${r.statut}</span></td>
     </tr>`).join('');
 }
 
-/* ── Messages ── */
 function remplirMessages(data) {
   const tbody = document.getElementById('tbody-messages');
   if (!data.length) {
@@ -429,24 +432,36 @@ function remplirMessages(data) {
     return;
   }
   tbody.innerHTML = data.map(m => `
-    <tr class="${m.lu ? '' : 'non-lu'}" onclick="marquerLu('${m.id}',this)" style="cursor:pointer;" title="Cliquer pour marquer comme lu">
-      <td><strong style="color:var(--pink);">${m.id}</strong></td>
-      <td>${m.date}</td>
+    <tr class="${m.lu ? '' : 'non-lu'}" onclick="marquerLu(${m.id},this)"
+        style="cursor:pointer;" title="Cliquer pour marquer comme lu">
+      <td><strong style="color:var(--pink);">#${m.id}</strong></td>
+      <td>${formatDate(m.created_at)}</td>
       <td>${m.nom}</td>
       <td><a href="mailto:${m.email}" style="color:var(--pink);">${m.email}</a></td>
-      <td>${m.sujet}</td>
+      <td>${m.sujet||'—'}</td>
       <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.message}</td>
       <td>${m.lu ? '<span class="badge badge-ok">Lu</span>' : '<span class="badge badge-new">Nouveau</span>'}</td>
     </tr>`).join('');
 }
 
-/* ── Activité récente ── */
 function remplirRecent(cmds, ress, msgs) {
   const items = [
-    ...cmds.slice(0,3).map(c=>({ type:'🛵 Commande', id:c.id, detail:c.total, date:c.date, statut:'Reçue', cls:'badge-ok' })),
-    ...ress.slice(0,3).map(r=>({ type:'📅 Réservation', id:r.id, detail:r.nom, date:r.dateCreation, statut:'Confirmée', cls:'badge-ok' })),
-    ...msgs.slice(0,3).map(m=>({ type:'✉️ Message', id:m.id, detail:m.nom, date:m.date, statut: m.lu?'Lu':'Nouveau', cls: m.lu?'badge-ok':'badge-new' }))
-  ].sort((a,b) => b.date.localeCompare(a.date)).slice(0,8);
+    ...cmds.slice(0,3).map(c=>({
+      type:'🛵 Commande', id:c.id,
+      detail: Number(c.total).toLocaleString('fr-FR')+' FCFA',
+      date:c.created_at, statut:'Reçue', cls:'badge-ok'
+    })),
+    ...ress.slice(0,3).map(r=>({
+      type:'📅 Réservation', id:r.id,
+      detail:r.nom, date:r.created_at,
+      statut:'Confirmée', cls:'badge-ok'
+    })),
+    ...msgs.slice(0,3).map(m=>({
+      type:'✉️ Message', id:m.id,
+      detail:m.nom, date:m.created_at,
+      statut: m.lu?'Lu':'Nouveau', cls: m.lu?'badge-ok':'badge-new'
+    }))
+  ].sort((a,b) => new Date(b.date) - new Date(a.date)).slice(0,8);
 
   const tbody = document.getElementById('tbody-recent');
   if (!items.length) {
@@ -456,23 +471,23 @@ function remplirRecent(cmds, ress, msgs) {
   tbody.innerHTML = items.map(i=>`
     <tr>
       <td>${i.type}</td>
-      <td><strong style="color:var(--pink);">${i.id}</strong></td>
+      <td><strong style="color:var(--pink);">#${i.id}</strong></td>
       <td>${i.detail}</td>
-      <td>${i.date}</td>
+      <td>${formatDate(i.date)}</td>
       <td><span class="badge ${i.cls}">${i.statut}</span></td>
     </tr>`).join('');
 }
 
-/* ── Marquer message lu ── */
 async function marquerLu(id, row) {
-  await fetch(`${API}/messages/${id}/lu`, { method: 'PATCH' });
-  row.classList.remove('non-lu');
-  const badge = row.querySelector('.badge-new');
-  if (badge) { badge.className='badge badge-ok'; badge.textContent='Lu'; }
-  chargerTout();
+  try {
+    await fetch(`${API}/messages/${id}/lu`, { method: 'PATCH' });
+    row.classList.remove('non-lu');
+    const badge = row.querySelector('.badge-new');
+    if (badge) { badge.className='badge badge-ok'; badge.textContent='Lu'; }
+    chargerTout();
+  } catch(e) { console.error(e); }
 }
 
-/* ── Export CSV ── */
 function exporterCSV(type) {
   const data = donneesCache[type];
   if (!data.length) { alert('Aucune donnée à exporter'); return; }
@@ -480,21 +495,17 @@ function exporterCSV(type) {
   const csv  = [
     keys.join(';'),
     ...data.map(row => keys.map(k => {
-      const v = Array.isArray(row[k]) ? row[k].map(p=>p.name+'×'+p.qty).join('|') : (row[k]||'');
+      const v = row[k] !== null && row[k] !== undefined ? row[k] : '';
       return `"${String(v).replace(/"/g,'""')}"`;
     }).join(';'))
   ].join('\n');
-
   const blob = new Blob(['\uFEFF'+csv], { type:'text/csv;charset=utf-8;' });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
-  a.href     = url;
-  a.download = `${type}_${new Date().toISOString().slice(0,10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  a.href = url; a.download = `${type}_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click(); URL.revokeObjectURL(url);
 }
 
-/* ── Auto-refresh toutes les 30s ── */
 chargerTout();
 setInterval(chargerTout, 30000);
 </script>
